@@ -1207,10 +1207,10 @@ export function App() {
               pieceTheme={pieceTheme}
               playerStates={playerStates}
               onSquareClick={handleSquareClick}
-              isFlipped={gameMode === 'online' && onlineRoom ? onlineRoom.myColor === 'b' : currentTurn === 'b'}
+              isFlipped={gameMode === 'online' && onlineRoom ? onlineRoom.myColor === 'b' : gameMode === 'ai' ? aiPlayerColor === 'b' : false}
             />
             <div className="text-[11px] text-zinc-500 mt-2 italic text-center">
-              💡 Nhấn chuột vào bất kỳ quân cờ nào để xem lõi nâng cấp • {gameMode === 'online' ? 'Góc nhìn cố định theo phe của bạn' : 'Bàn cờ tự động xoay theo lượt'}.
+              💡 Nhấn chuột vào bất kỳ quân cờ nào để xem lõi nâng cấp • Góc nhìn cố định không xoay bàn cờ khi đổi lượt.
             </div>
           </div>
 
