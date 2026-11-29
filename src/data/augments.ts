@@ -156,8 +156,8 @@ export const AUGMENTS_DATABASE: Augment[] = [
     flavor: 'Không gian đóng băng trong giây phút sinh ly tử biệt.',
   })),
 
-  // 12. Sa lầy (Xuất hiện cho tất cả quân)
-  ...(['p', 'n', 'b', 'r', 'q', 'k'] as PieceType[]).map((pt): Augment => ({
+  // 12. Sa lầy (Không xuất hiện trên Vua)
+  ...(['p', 'n', 'b', 'r', 'q'] as PieceType[]).map((pt): Augment => ({
     id: `${pt}_1_quagmire`,
     pieceType: pt,
     tier: 1,
