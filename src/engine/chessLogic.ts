@@ -142,14 +142,37 @@ export function isSquareAttacked(
   board: BoardState,
   target: Position,
   byColor: PieceColor,
-  playerStates: Record<PieceColor, PlayerState>
+  playerStates: Record<PieceColor, PlayerState>,
+  forKingColor?: PieceColor
 ): boolean {
+  // Lấy nâng cấp Khiên Vàng Thượng Giới của Vua (nếu đang kiểm tra ô của Vua hoặc ô Vua sẽ đi tới)
+  const kingAugId = forKingColor ? playerStates[forKingColor]?.chosenAugments?.k?.id || '' : '';
+
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const piece = board[r][c];
       if (piece && piece.color === byColor) {
         // Quân đang bị ngưng đọng không thể tấn công
         if ((piece.stasisTurns ?? 0) > 0) continue;
+
+        // MIỄN NHIỄM CHIẾU TỪ KHIÊN VÀNG THƯỢNG GIỚI:
+        if (forKingColor) {
+          // Bậc 1: Vua không thể bị chiếu bởi Tốt
+          if (kingAugId === 'k_1_celestial_shield' && piece.type === 'p') {
+            continue;
+          }
+          // Bậc 2: Vua không thể bị chiếu bởi Tốt và Xe
+          if (kingAugId === 'k_2_celestial_shield_plus' && (piece.type === 'p' || piece.type === 'r')) {
+            continue;
+          }
+          // Bậc 3: Vua không thể bị chiếu bởi Tốt, Xe, Mã và Tượng
+          if (
+            kingAugId === 'k_3_celestial_shield_plus_plus' &&
+            (piece.type === 'p' || piece.type === 'r' || piece.type === 'n' || piece.type === 'b')
+          ) {
+            continue;
+          }
+        }
 
         const moves = getRawMoves(board, { row: r, col: c }, piece, playerStates);
         if (moves.some((m) => m.to.row === target.row && m.to.col === target.col)) {
@@ -171,7 +194,7 @@ export function isKingInCheck(
   if (!kingPos) return false;
 
   const enemyColor: PieceColor = kingColor === 'w' ? 'b' : 'w';
-  return isSquareAttacked(board, kingPos, enemyColor, playerStates);
+  return isSquareAttacked(board, kingPos, enemyColor, playerStates, kingColor);
 }
 
 // Lấy tất cả nước đi thô (raw moves) của một quân cờ
@@ -216,6 +239,23 @@ export function getRawMoves(
         moves.push({ from, to, piece, captured: null, specialAction: 'swap' });
       }
       return;
+    }
+
+    // MIỄN NHIỄM VUA: Nếu ô đích là Vua đối phương được bảo vệ bởi Khiên Vàng Thượng Giới
+    if (destPiece && destPiece.type === 'k' && destPiece.color === enemyColor) {
+      const enemyKingAugId = playerStates[enemyColor]?.chosenAugments?.k?.id || '';
+      if (enemyKingAugId === 'k_1_celestial_shield' && piece.type === 'p') {
+        return;
+      }
+      if (enemyKingAugId === 'k_2_celestial_shield_plus' && (piece.type === 'p' || piece.type === 'r')) {
+        return;
+      }
+      if (
+        enemyKingAugId === 'k_3_celestial_shield_plus_plus' &&
+        (piece.type === 'p' || piece.type === 'r' || piece.type === 'n' || piece.type === 'b')
+      ) {
+        return;
+      }
     }
 
     moves.push({

@@ -475,4 +475,37 @@ export const AUGMENTS_DATABASE: Augment[] = [
     description: 'Vua có thể vung bảo kiếm tiêu diệt 1 quân địch cách xa 2 ô theo đường thẳng hoặc chéo mà không bị quân cản làm vướng!',
     flavor: 'Thanh bảo kiếm hoàng gia chém đứt đầu tướng giặc từ xa.',
   },
+  // 21. Khiên Vàng Thượng Giới (Bậc 1 - Vua)
+  {
+    id: 'k_1_celestial_shield',
+    pieceType: 'k',
+    tier: 1,
+    name: 'Khiên Vàng Thượng Giới',
+    icon: 'Shield',
+    shortDesc: 'Vua không thể bị chiếu bởi Tốt',
+    description: 'Hào quang thần thánh bảo vệ Vua: Vua hoàn toàn miễn nhiễm và không thể bị chiếu bởi quân TỐT của đối phương!',
+    flavor: 'Hào quang hộ mệnh đẩy lùi lưỡi giáo của đám binh tốt.',
+  },
+  // 22. Khiên Vàng Thượng Giới + (Bậc 2 - Vua)
+  {
+    id: 'k_2_celestial_shield_plus',
+    pieceType: 'k',
+    tier: 2,
+    name: 'Khiên Vàng Thượng Giới +',
+    icon: 'ShieldCheck',
+    shortDesc: 'Vua không thể bị chiếu bởi Tốt và Xe',
+    description: 'Khiên hộ thể được gia cố sức mạnh thiên giới: Vua hoàn toàn miễn nhiễm và không thể bị chiếu bởi quân TỐT và quân XE của đối phương!',
+    flavor: 'Ngay cả pháo đài thép kiên cố cũng không thể xuyên thủng lớp phòng ngự thiên đình.',
+  },
+  // 23. Khiên Vàng Thượng Giới ++ (Bậc 3 - Vua)
+  {
+    id: 'k_3_celestial_shield_plus_plus',
+    pieceType: 'k',
+    tier: 3,
+    name: 'Khiên Vàng Thượng Giới ++',
+    icon: 'ShieldAlert',
+    shortDesc: 'Vua không thể bị chiếu bởi Tốt, Xe, Mã và Tượng',
+    description: 'Pháo đài kim cang tối thượng bất khả xâm phạm: Vua hoàn toàn miễn nhiễm và không thể bị chiếu bởi TỐT, XE, MÃ và TƯỢNG của đối phương! (Chỉ Hậu đối phương mới có thể đe dọa Vua).',
+    flavor: 'Đấng chí tôn sừng sững giữa chiến trường, chỉ có bậc nữ vương mới xứng tầm đối đầu.',
+  },
 ];
