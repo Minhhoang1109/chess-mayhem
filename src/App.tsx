@@ -693,6 +693,14 @@ export function App() {
 
     const clickedPiece = board[row][col];
 
+    // Nếu đang trong giai đoạn mở thẻ nâng cấp (đang tạm ẩn để xem thế trận):
+    if (gamePhase === 'UPGRADE_ROLL_CARDS') {
+      if (clickedPiece) {
+        setInspectedPos({ row, col });
+      }
+      return;
+    }
+
     // 1. Di chuyển tới ô đích hợp lệ
     if (selectedPos) {
       const chosenMove = validMoves.find((m) => m.to.row === row && m.to.col === col);

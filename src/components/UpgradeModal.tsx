@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Augment, PieceType, Tier, PieceColor } from '../types/chess';
 import { PIECE_NAMES } from '../data/augments';
-import { RefreshCw, Sparkles, Shield, Flame, Check, Zap } from 'lucide-react';
+import { RefreshCw, Sparkles, Shield, Flame, Check, Zap, Eye } from 'lucide-react';
 import { sounds } from '../engine/audio';
 
 interface UpgradeModalProps {
@@ -33,6 +33,15 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   // Danh sách các id đã bị reroll trong phiên này để bổ sung vào exhausted
   const [sessionExhaustedIds, setSessionExhaustedIds] = useState<string[]>([]);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
+
+  // Tự động mở lại bảng đầy đủ khi có đợt rút mới
+  useEffect(() => {
+    setIsMinimized(false);
+    setCards(initialCards);
+    setRerolledIndices([false, false, false, false]);
+    setSessionExhaustedIds([]);
+  }, [initialCards, pieceType]);
 
   // Xử lý đổi lại 1 thẻ bài
   const handleReroll = (idx: number, e: React.MouseEvent) => {
@@ -95,20 +104,60 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
 
   const isWhite = activeColor === 'w';
 
+  // Chế độ thu nhỏ (Tạm ẩn để xem thế trận bàn cờ)
+  if (isMinimized) {
+    return (
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-bottom-4 duration-200">
+        <div className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-zinc-900/95 border-2 border-amber-500 text-white shadow-2xl backdrop-blur-md ring-4 ring-black/40">
+          <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center animate-pulse">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div className="text-left">
+            <div className="text-xs font-black text-amber-300">
+              ĐANG CHỌN LÕI CHO {PIECE_NAMES[pieceType].toUpperCase()} ({tier === 3 ? '★★★ 3 SAO' : tier === 2 ? '★★ 2 SAO' : '★ 1 SAO'})
+            </div>
+            <div className="text-[11px] text-zinc-400">
+              Đang quan sát bàn cờ. Bấm nút để mở lại 4 lựa chọn nâng cấp!
+            </div>
+          </div>
+          <button
+            onClick={() => setIsMinimized(false)}
+            className="ml-2 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-zinc-950 font-black text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/30 transition-all hover:scale-105 active:scale-95"
+          >
+            <Eye className="w-4 h-4" />
+            <span>Mở lại bảng chọn</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-5xl bg-zinc-900 border-2 border-zinc-700 rounded-2xl p-6 sm:p-8 shadow-2xl flex flex-col items-center">
         {/* Tiêu đề & Thông tin chọn */}
         <div className="w-full text-center space-y-2 mb-6">
-          <div className="flex items-center justify-center gap-3">
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
-                isWhite ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-200 border border-zinc-600'
-              }`}
+          <div className="flex items-center justify-between w-full mb-1">
+            <div className="w-32 hidden sm:block"></div>
+            <div className="flex items-center justify-center gap-3">
+              <span
+                className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
+                  isWhite ? 'bg-red-600 text-white' : 'bg-zinc-800 text-zinc-200 border border-zinc-600'
+                }`}
+              >
+                Lượt của: {playerName} ({isWhite ? 'Quân Trắng / Đỏ' : 'Quân Đen'})
+              </span>
+              {getTierBadge()}
+            </div>
+            {/* Nút tạm ẩn để xem thế trận */}
+            <button
+              onClick={() => setIsMinimized(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 hover:border-cyan-400 text-xs font-bold transition-all shadow-md group"
+              title="Tạm ẩn bảng chọn nâng cấp để quan sát bàn cờ"
             >
-              Lượt của: {playerName} ({isWhite ? 'Quân Trắng / Đỏ' : 'Quân Đen'})
-            </span>
-            {getTierBadge()}
+              <Eye className="w-4 h-4 text-cyan-400 group-hover:scale-110 transition-transform" />
+              <span>Xem thế trận</span>
+            </button>
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black text-white tracking-wide">
@@ -206,8 +255,17 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           })}
         </div>
 
-        <div className="text-zinc-400 text-xs text-center">
-          💡 <i>Lưu ý: Bậc sao của {PIECE_NAMES[pieceType]} là cố định và giống nhau cho cả 2 người chơi. Nâng cấp đã đổi hoặc bỏ qua sẽ không xuất hiện lại!</i>
+        <div className="flex flex-col sm:flex-row items-center justify-between w-full mt-2 gap-3 text-zinc-400 text-xs">
+          <div>
+            💡 <i>Lưu ý: Bậc sao của {PIECE_NAMES[pieceType]} là cố định và giống nhau cho cả 2 người chơi. Nâng cấp đã đổi hoặc bỏ qua sẽ không xuất hiện lại!</i>
+          </div>
+          <button
+            onClick={() => setIsMinimized(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-cyan-300 border border-zinc-700 hover:border-cyan-400 text-xs font-bold transition-all flex-shrink-0"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Tạm ẩn để xem bàn cờ</span>
+          </button>
         </div>
       </div>
     </div>
