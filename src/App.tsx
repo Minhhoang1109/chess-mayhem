@@ -115,6 +115,7 @@ export function App() {
 
   const [showRelocateKing, setShowRelocateKing] = useState<boolean>(false);
   const [showSubstituteModal, setShowSubstituteModal] = useState<boolean>(false);
+  const [substituteTargetColor, setSubstituteTargetColor] = useState<PieceColor | null>(null);
   const [showMirrorQueenModal, setShowMirrorQueenModal] = useState<boolean>(false);
   const [mirrorQueenPositions, setMirrorQueenPositions] = useState<Position[]>([]);
   const [combatAlert, setCombatAlert] = useState<string | null>(null);
@@ -208,21 +209,40 @@ export function App() {
           setPendingPromotion(null);
           return;
         }
+
+        // Vòng Tay Thế Thân khi đối thủ bị phong cấp chiếu
+        const hasSubstitute = enemyKingAug?.id.includes('substitute_embrace');
+        const substituteUses = playerStates[enemyColor].substituteUsesLeft ?? 5;
+        if (hasSubstitute && substituteUses > 0) {
+          if (gameMode === 'ai' && enemyColor !== aiPlayerColor) {
+            handleBotSubstitute(enemyColor, newBoard);
+          } else {
+            setSubstituteTargetColor(enemyColor);
+            setShowSubstituteModal(true);
+          }
+        }
       } else {
         setKingInCheckColor(null);
       }
 
       const nextHasMoves = hasAnyLegalMoves(newBoard, enemyColor, playerStates);
       if (!nextHasMoves) {
-        if (isNextInCheck) {
-          sounds.playVictory();
-          setWinner(color);
-          confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
+        const enemyKingAug = playerStates[enemyColor].chosenAugments.k;
+        const hasSubstitute = enemyKingAug?.id.includes('substitute_embrace');
+        const substituteUses = playerStates[enemyColor].substituteUsesLeft ?? 5;
+        if (hasSubstitute && substituteUses > 0) {
+          // Chưa thua, có Vòng Tay Thế Thân
         } else {
-          setWinner('draw');
+          if (isNextInCheck) {
+            sounds.playVictory();
+            setWinner(color);
+            confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
+          } else {
+            setWinner('draw');
+          }
+          setPendingPromotion(null);
+          return;
         }
-        setPendingPromotion(null);
-        return;
       }
 
       setHasUsedDoubleTroubleThisTurn(false);
@@ -303,6 +323,7 @@ export function App() {
     setDodgeState(null);
     setShowRelocateKing(false);
     setShowSubstituteModal(false);
+    setSubstituteTargetColor(null);
     setShowMirrorQueenModal(false);
     setCombatAlert(null);
     setIsBotThinking(false);
@@ -443,6 +464,174 @@ export function App() {
     setUpgradeCards([]);
   };
 
+  // Xử lý Vòng Tay Thế Thân: Triệu Hồi Tốt Cản Chiếu
+  const handleSubstituteSpawnPawn = (targetColor: PieceColor) => {
+    const kPos = findKing(board, targetColor);
+    if (!kPos) return;
+
+    const dirs = [
+      [-1, 0], [1, 0], [0, -1], [0, 1],
+      [-1, -1], [-1, 1], [1, -1], [1, 1]
+    ];
+    let spawnPos: Position | null = null;
+    for (const [dr, dc] of dirs) {
+      const nr = kPos.row + dr;
+      const nc = kPos.col + dc;
+      if (isWithinBoard(nr, nc) && !board[nr][nc]) {
+        spawnPos = { row: nr, col: nc };
+        break;
+      }
+    }
+
+    if (!spawnPos) {
+      setCombatAlert('⚠️ Không còn ô trống quanh Vua để triệu hồi Tốt!');
+      return;
+    }
+
+    const newBoard = board.map((r) => [...r]);
+    newBoard[spawnPos.row][spawnPos.col] = {
+      id: `sub_pawn_${Date.now()}`,
+      type: 'p',
+      color: targetColor,
+      hasMoved: true,
+    };
+
+    const curUses = playerStates[targetColor].substituteUsesLeft ?? 5;
+    const newUses = Math.max(0, curUses - 1);
+    setPlayerStates((prev) => ({
+      ...prev,
+      [targetColor]: {
+        ...prev[targetColor],
+        substituteUsesLeft: newUses,
+      },
+    }));
+
+    setBoard(newBoard);
+    setShowSubstituteModal(false);
+    setSubstituteTargetColor(null);
+    sounds.playTier3Fanfare();
+    setCombatAlert(`🛡️ VÒNG TAY THẾ THÂN: Đã triệu hồi 1 Tốt hộ giá cạnh Vua! (Còn ${newUses}/5 lần)`);
+
+    if (gameMode === 'online') {
+      networkManager.sendMessage({ type: 'SUBSTITUTE_ACTION', actionType: 'spawn' });
+    }
+
+    if (!isKingInCheck(newBoard, targetColor, playerStates)) {
+      setKingInCheckColor(null);
+    }
+  };
+
+  // Xử lý Vòng Tay Thế Thân: Hoán Đổi Vị Trí Với Tốt
+  const handleSubstituteSwapWithPawn = (targetColor: PieceColor) => {
+    const kPos = findKing(board, targetColor);
+    if (!kPos) return;
+
+    const allyPawns: Position[] = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (p && p.color === targetColor && p.type === 'p') {
+          allyPawns.push({ row: r, col: c });
+        }
+      }
+    }
+
+    if (allyPawns.length === 0) {
+      setCombatAlert('⚠️ Bạn không còn quân Tốt nào trên bàn cờ để đổi vị trí!');
+      return;
+    }
+
+    let chosenPawnPos = allyPawns[0];
+    for (const pPos of allyPawns) {
+      const testBoard = board.map((r) => [...r]);
+      const kingPiece = testBoard[kPos.row][kPos.col];
+      const pawnPiece = testBoard[pPos.row][pPos.col];
+      testBoard[kPos.row][kPos.col] = pawnPiece;
+      testBoard[pPos.row][pPos.col] = kingPiece;
+      if (!isKingInCheck(testBoard, targetColor, playerStates)) {
+        chosenPawnPos = pPos;
+        break;
+      }
+    }
+
+    const newBoard = board.map((r) => [...r]);
+    const kingPiece = newBoard[kPos.row][kPos.col];
+    const pawnPiece = newBoard[chosenPawnPos.row][chosenPawnPos.col];
+    newBoard[kPos.row][kPos.col] = pawnPiece;
+    newBoard[chosenPawnPos.row][chosenPawnPos.col] = kingPiece;
+
+    const curUses = playerStates[targetColor].substituteUsesLeft ?? 5;
+    const newUses = Math.max(0, curUses - 1);
+    setPlayerStates((prev) => ({
+      ...prev,
+      [targetColor]: {
+        ...prev[targetColor],
+        substituteUsesLeft: newUses,
+      },
+    }));
+
+    setBoard(newBoard);
+    setShowSubstituteModal(false);
+    setSubstituteTargetColor(null);
+    sounds.playTier3Fanfare();
+    setCombatAlert(`🔄 VÒNG TAY THẾ THÂN: Vua hoán đổi vị trí với Tốt để thoát hiểm! (Còn ${newUses}/5 lần)`);
+
+    if (gameMode === 'online') {
+      networkManager.sendMessage({ type: 'SUBSTITUTE_ACTION', actionType: 'swap' });
+    }
+
+    if (!isKingInCheck(newBoard, targetColor, playerStates)) {
+      setKingInCheckColor(null);
+    }
+  };
+
+  // Bot tự kích hoạt Vòng Tay Thế Thân
+  const handleBotSubstitute = (botColor: PieceColor, currentBoard: BoardState) => {
+    const kPos = findKing(currentBoard, botColor);
+    if (!kPos) return;
+
+    const allyPawns: Position[] = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = currentBoard[r][c];
+        if (p && p.color === botColor && p.type === 'p') {
+          allyPawns.push({ row: r, col: c });
+        }
+      }
+    }
+
+    let safePawn: Position | null = null;
+    for (const pPos of allyPawns) {
+      const testBoard = currentBoard.map((r) => [...r]);
+      testBoard[kPos.row][kPos.col] = currentBoard[pPos.row][pPos.col];
+      testBoard[pPos.row][pPos.col] = currentBoard[kPos.row][kPos.col];
+      if (!isKingInCheck(testBoard, botColor, playerStates)) {
+        safePawn = pPos;
+        break;
+      }
+    }
+
+    if (safePawn) {
+      handleSubstituteSwapWithPawn(botColor);
+    } else {
+      handleSubstituteSpawnPawn(botColor);
+    }
+  };
+
+  // Đóng modal Vòng Tay Thế Thân
+  const handleCloseSubstituteModal = () => {
+    setShowSubstituteModal(false);
+    if (substituteTargetColor) {
+      const hasMoves = hasAnyLegalMoves(board, substituteTargetColor, playerStates);
+      if (!hasMoves) {
+        sounds.playVictory();
+        setWinner(substituteTargetColor === 'w' ? 'b' : 'w');
+        confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
+      }
+    }
+    setSubstituteTargetColor(null);
+  };
+
   // Click vào ô trên bàn cờ
   const handleSquareClick = (row: number, col: number) => {
     if (winner) return;
@@ -541,6 +730,12 @@ export function App() {
     let capturedPiece = move.captured;
     const enemyColor: PieceColor = currentTurn === 'w' ? 'b' : 'w';
 
+    // Vua không thể né xúc xắc, lập tức thực thi nước đi
+    if (capturedPiece?.type === 'k') {
+      finalizeMove(move);
+      return;
+    }
+
     // Kiểm tra Né Xúc Xắc của quân bị ăn
     if (capturedPiece) {
       const enemyAug = playerStates[enemyColor].chosenAugments[capturedPiece.type];
@@ -575,6 +770,20 @@ export function App() {
     const myAugId = myAugment?.id || '';
 
     if (capturedPiece) {
+      // KIỂM TRA ĐẶC BIỆT: NẾU VUA BỊ TIÊU DIỆT -> KẾT THÚC VÁN ĐẤU VÀ CHIẾN THẮNG NGAY
+      if (capturedPiece.type === 'k') {
+        sounds.playVictory();
+        setWinner(currentTurn);
+        setCombatAlert(`👑 CHIẾN THẮNG TUYỆT ĐỐI! ${playerStates[currentTurn].name.toUpperCase()} đã tiêu diệt Vua đối phương!`);
+        confetti({ particleCount: 200, spread: 100, origin: { y: 0.5 } });
+        setBoard(newBoard);
+        setLastMove(move);
+        if (gameMode === 'online') {
+          networkManager.sendMessage({ type: 'MOVE', move });
+        }
+        return;
+      }
+
       sounds.playCapture();
 
       // Tự phát nổ
@@ -849,20 +1058,41 @@ export function App() {
         sounds.playTier3Fanfare();
         return;
       }
+
+      // CƠ CHẾ ĐẶC BIỆT: "VÒNG TAY THẾ THÂN" (5 lần/trận khi Vua bị chiếu)
+      const hasSubstitute = enemyKingAug?.id.includes('substitute_embrace');
+      const substituteUses = playerStates[enemyColor].substituteUsesLeft ?? 5;
+
+      if (hasSubstitute && substituteUses > 0) {
+        if (gameMode === 'ai' && enemyColor !== aiPlayerColor) {
+          handleBotSubstitute(enemyColor, newBoard);
+        } else {
+          setSubstituteTargetColor(enemyColor);
+          setShowSubstituteModal(true);
+        }
+      }
     } else {
       setKingInCheckColor(null);
     }
 
     const nextHasMoves = hasAnyLegalMoves(newBoard, enemyColor, playerStates);
     if (!nextHasMoves) {
-      if (isNextInCheck) {
-        sounds.playVictory();
-        setWinner(currentTurn);
-        confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
+      const enemyKingAug = playerStates[enemyColor].chosenAugments.k;
+      const hasSubstitute = enemyKingAug?.id.includes('substitute_embrace');
+      const substituteUses = playerStates[enemyColor].substituteUsesLeft ?? 5;
+
+      if (hasSubstitute && substituteUses > 0) {
+        // Còn lượt Vòng Tay Thế Thân -> Chưa thua ngay, người chơi có thể kích hoạt hộ giá để thoát hiểm
       } else {
-        setWinner('draw');
+        if (isNextInCheck) {
+          sounds.playVictory();
+          setWinner(currentTurn);
+          confetti({ particleCount: 150, spread: 90, origin: { y: 0.5 } });
+        } else {
+          setWinner('draw');
+        }
+        return;
       }
-      return;
     }
 
     // CƠ CHẾ NÂNG CẤP BẬC 3: "ĐÁNH 1 ĐƯỢC 2"
@@ -1039,6 +1269,15 @@ export function App() {
         case 'DODGE_RESULT':
           handleDiceRollResult(msg.isEven);
           break;
+        case 'SUBSTITUTE_ACTION': {
+          const targetCol: PieceColor = onlineRoom?.myColor === 'w' ? 'b' : 'w';
+          if (msg.actionType === 'spawn') {
+            handleSubstituteSpawnPawn(targetCol);
+          } else {
+            handleSubstituteSwapWithPawn(targetCol);
+          }
+          break;
+        }
         case 'RELOCATE_KING':
           const target = msg.targetPos;
           const kColor: PieceColor = onlineRoom?.myColor === 'w' ? 'b' : 'w';
@@ -1284,6 +1523,15 @@ export function App() {
       <RelocateKingModal
         isOpen={showRelocateKing}
         playerName={playerStates[currentTurn].name}
+      />
+
+      {/* Modal Vòng Tay Thế Thân */}
+      <SubstituteModal
+        isOpen={showSubstituteModal}
+        usesLeft={substituteTargetColor ? playerStates[substituteTargetColor].substituteUsesLeft ?? 5 : 5}
+        onSpawnPawn={() => substituteTargetColor && handleSubstituteSpawnPawn(substituteTargetColor)}
+        onSwapWithPawn={() => substituteTargetColor && handleSubstituteSwapWithPawn(substituteTargetColor)}
+        onClose={handleCloseSubstituteModal}
       />
 
       {/* Modal Phong Cấp Tốt */}
